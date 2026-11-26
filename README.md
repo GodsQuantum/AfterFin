@@ -6,13 +6,13 @@ AfterFin is an independent MIT-licensed fork of [NineFin](https://github.com/Luk
 
 ## Download
 
-[Download AfterFin 1.0.1 (IPA)](https://github.com/GodsQuantum/AfterFin/releases/download/v1.0.1/AfterFin_1.0.1_iphoneos-arm.ipa) · [Releases](https://github.com/GodsQuantum/AfterFin/releases)
+[Download AfterFin 1.0.2 (IPA)](https://github.com/GodsQuantum/AfterFin/releases/download/v1.0.2/AfterFin_1.0.2_iphoneos-arm.ipa) · [Releases](https://github.com/GodsQuantum/AfterFin/releases)
 
 Install on a compatible jailbroken iOS 9 device with AppSync Unified and a trusted IPA installer. Connect using your Jellyfin server URL and your own account. Prefer HTTPS. AfterFin has its own bundle ID, Keychain service and background transfer identifier; it can coexist with NineFin. Existing NineFin credentials are not imported.
 
-## 1.0.1 — visual identity
+## 1.0.2 — visual identity
 
-The original high-definition AfterFin artwork now drives all native app icons and launch resources. The bundle identifier, playback executable and account handling are unchanged. The iPad 2 upgrade and all 14 icon resources were verified.
+The icon is derived from the official Jellyfin purple-to-blue triangular silhouette, with a distinct play symbol and a full-bleed dark background. Native iOS supplies the corner mask; there is no inner app-icon frame. The executable and account handling are unchanged. Artwork source and attribution: [assets/ARTWORK.md](assets/ARTWORK.md).
 
 ## Features
 
@@ -48,4 +48,4 @@ Optional: set `JF_API_BASE` to a server you are authorized to query for a read-o
 
 ## Credits and license
 
-Original NineFin implementation and MIT license: LukeLeFox. AfterFin changes and original mark: GodsQuantum. [MIT license](LICENSE). Jellyfin is a trademark of its respective owners. This community project is not endorsed by Jellyfin or the NineFin upstream maintainer.
+Original NineFin implementation and MIT license: LukeLeFox. AfterFin code changes: GodsQuantum. [MIT license for code](LICENSE). The Jellyfin-derived logo and its raster derivatives are licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), with attribution and source in [assets/ARTWORK.md](assets/ARTWORK.md). Jellyfin is a trademark of its respective owners. This community project is not endorsed by Jellyfin or the NineFin upstream maintainer.

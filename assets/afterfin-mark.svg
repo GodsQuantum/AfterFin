@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 512 512">
+<!-- Based on Jellyfin icon-transparent.svg, Jellyfin contributors, CC BY-SA 4.0; modified by GodsQuantum. -->
+<defs><linearGradient id="brand" gradientUnits="userSpaceOnUse" x1="110.25" y1="213.3" x2="496.14" y2="436.09"><stop offset="0" stop-color="#AA5CC3"/><stop offset="1" stop-color="#00A4DC"/></linearGradient></defs>
+<rect width="512" height="512" fill="#101426"/>
+<g transform="translate(47 43) scale(.816)">
+<path d="M256,23.3c-61.6,0-259.8,359.4-229.6,420.1s429.3,60,459.2,0S317.6,23.3,256,23.3z   M406.5,390.8c-19.6,39.3-281.1,39.8-300.9,0s110.1-275.3,150.4-275.3S426.1,351.4,406.5,390.8z" fill="url(#brand)"/>
+<path d="M218 220 Q208 213 208 227 L208 339 Q208 351 220 344 L316 288 Q328 281 315 274 Z" fill="url(#brand)"/>
+</g></svg>

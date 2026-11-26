@@ -10,7 +10,7 @@ assert im.size==(1024,1024)
 for p in sorted((ROOT/"Resources").glob("*.png")):
     w,h=Image.open(p).size
     if p.name.startswith("Default"):
-        canvas=Image.new("RGB",(w,h),(9,20,33))
+        canvas=Image.new("RGB",(w,h),(16,20,38))
         n=round(min(w,h)*.34)
         mark=im.resize((n,n),Image.Resampling.LANCZOS)
         canvas.paste(mark,((w-n)//2,(h-n)//2))

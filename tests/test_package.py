@@ -15,7 +15,7 @@ class TestAfterFin(unittest.TestCase):
           k="".join(json.loads('"'+x+'"') for x in re.findall(r'"((?:[^"\\]|\\.)*)"',m.group(1)));self.assertIn(k,data,(lang,p.name))
     self.assertGreaterEqual(len(langs["en"]),170)
  def test_ipa(self):
-    with zipfile.ZipFile(ROOT/"packages/AfterFin_1.0.1_iphoneos-arm.ipa") as z:
+    with zipfile.ZipFile(ROOT/"packages/AfterFin_1.0.2_iphoneos-arm.ipa") as z:
       self.assertIsNone(z.testzip());p="Payload/NineFin.app/"
       d=plistlib.loads(z.read(p+"Info.plist"))
       self.assertEqual(d["CFBundleIdentifier"],"com.godsquantum.afterfin");self.assertEqual(d["MinimumOSVersion"],"9.0")
