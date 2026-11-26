@@ -6,9 +6,16 @@ AfterFin is an independent MIT-licensed fork of [NineFin](https://github.com/Luk
 
 ## Download
 
-[Download AfterFin 1.0.2 (IPA)](https://github.com/GodsQuantum/AfterFin/releases/download/v1.0.2/AfterFin_1.0.2_iphoneos-arm.ipa) · [Releases](https://github.com/GodsQuantum/AfterFin/releases)
+[Download AfterFin 1.1.0 (IPA)](https://github.com/GodsQuantum/AfterFin/releases/download/v1.1.0/AfterFin_1.1.0_iphoneos-arm.ipa) · [Releases](https://github.com/GodsQuantum/AfterFin/releases)
 
 Install on a compatible jailbroken iOS 9 device with AppSync Unified and a trusted IPA installer. Connect using your Jellyfin server URL and your own account. Prefer HTTPS. AfterFin has its own bundle ID, Keychain service and background transfer identifier; it can coexist with NineFin. Existing NineFin credentials are not imported.
+
+## 1.1.0 — profiles and playback
+
+- Save and switch profiles on the same or different servers via the account button. Existing AfterFin sessions migrate automatically. Tokens, image cache keys and download ownership are isolated by server and user. No new stored passwords. Unknown-owner offline downloads are retained, not exposed to another profile.
+- Four playback modes: Compatible H.264 (default), Automatic, Direct play, and Remux (direct stream). AVPlayer still chooses the actual device decoder; there is no explicit software-decoder engine.
+- Server-generated playback URLs, audio/subtitle selection, HLS subtitle burn-in negotiation and errors when a strict direct mode cannot meet the selection.
+- Modern HTTPS compatibility uses the platform trust first, then isolated hostname/chain validation with official GTS Root R4 and ISRG Root X1 anchors. Both API and AVAssetResourceLoader authentication callbacks are implemented. No system trust-store changes or unconditional certificate acceptance.
 
 ## 1.0.2 — visual identity
 
@@ -28,7 +35,8 @@ The icon is derived from the official Jellyfin purple-to-blue triangular silhoue
 
 - iOS 9.0+, ARMv7; built using the Theos toolchain and iOS 9.2 SDK.
 - Native IPA build, installation and executable integrity verified on an iPad 2 running iOS 9.3.5.
-- 4 automated checks: localization coverage and format placeholders, IPA identity/architecture/signature, playback source contract, read-only Jellyfin server discovery (12.4.0).
+- 6 automated checks: localization coverage, IPA identity/architecture/signature/anchor hashes, playback source contract, profile isolation contract, TLS contract and read-only Jellyfin server discovery (12.4.0).
+- 1.1.0 installed and launched on iPad 2; existing saved profile migration verified. Native compiled API transport returned HTTP 200 for the Jellyfin public-info endpoint; wrong-host TLS certificate rejected. End-to-end AVPlayer streaming and switching between two real accounts still need device interaction.
 - Authenticated playback, actual subtitle burn-in, hardware visual output, download regressions and visual UI checks are **not yet certified**. If playback is problematic, try 2.5 or 4 Mbps and choose the subtitle track in the details screen before playing. No promise of bug-free playback across all media or servers.
 
 ## Screenshots

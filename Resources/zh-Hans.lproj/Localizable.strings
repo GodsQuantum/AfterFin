@@ -171,3 +171,22 @@
 "✓ Visto · %@ / %@" = "✓ 已观看 · %@ / %@";
 "＋ Aggiungi server" = "＋ 添加服务器";
 "Your Jellyfin library, on classic iOS." = "在经典 iOS 设备上畅享 Jellyfin 媒体库。";
+
+/* AfterFin 1.1.0 */
+"Add profile" = "添加账户";
+"Automatic playback" = "自动播放模式";
+"Choose Compatible H.264 or Automatic to burn subtitles." = "请选择兼容 H.264 或自动模式以烧录字幕。";
+"Compatible H.264" = "兼容 H.264";
+"Direct play" = "直接播放";
+"Invalid playback response." = "播放响应无效。";
+"Jellyfin did not return a compatible stream. Check playback permissions and server logs." = "Jellyfin 未返回兼容的流。请检查播放权限和服务器日志。";
+"Offline sync is running. Try again shortly." = "正在同步离线内容，请稍后重试。";
+"Playback mode" = "播放模式";
+"Profile not saved" = "账户未保存";
+"Profiles" = "账户";
+"Remux (direct stream)" = "转封装（直接串流）";
+"Saved account" = "已保存的账户";
+"The session could not be saved in Keychain." = "无法将会话保存到钥匙串。";
+"This file needs Compatible H.264 or Automatic playback." = "此文件需要兼容 H.264 或自动播放模式。";
+"Try Compatible H.264 and check the HTTPS certificate." = "请尝试兼容 H.264 并检查 HTTPS 证书。";
+"Choose Automatic or Compatible H.264 to select an audio track." = "请选择自动或兼容 H.264 模式以选择音轨。";

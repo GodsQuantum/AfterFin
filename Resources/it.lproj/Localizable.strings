@@ -171,3 +171,22 @@
 "✓ Visto · %@ / %@" = "✓ Visto · %@ / %@";
 "＋ Aggiungi server" = "＋ Aggiungi server";
 "Your Jellyfin library, on classic iOS." = "La tua libreria Jellyfin su iOS classico.";
+
+/* AfterFin 1.1.0 */
+"Add profile" = "Aggiungi profilo";
+"Automatic playback" = "Riproduzione automatica";
+"Choose Compatible H.264 or Automatic to burn subtitles." = "Scegli H.264 compatibile o Automatico per incorporare i sottotitoli.";
+"Compatible H.264" = "H.264 compatibile";
+"Direct play" = "Riproduzione diretta";
+"Invalid playback response." = "Risposta di riproduzione non valida.";
+"Jellyfin did not return a compatible stream. Check playback permissions and server logs." = "Jellyfin non ha restituito un flusso compatibile. Controlla i permessi e i log del server.";
+"Offline sync is running. Try again shortly." = "Sincronizzazione offline in corso. Riprova tra poco.";
+"Playback mode" = "Modalità di riproduzione";
+"Profile not saved" = "Profilo non salvato";
+"Profiles" = "Profili";
+"Remux (direct stream)" = "Remux (flusso diretto)";
+"Saved account" = "Account salvato";
+"The session could not be saved in Keychain." = "Impossibile salvare la sessione nel portachiavi.";
+"This file needs Compatible H.264 or Automatic playback." = "Questo file richiede H.264 compatibile o riproduzione automatica.";
+"Try Compatible H.264 and check the HTTPS certificate." = "Prova H.264 compatibile e controlla il certificato HTTPS.";
+"Choose Automatic or Compatible H.264 to select an audio track." = "Scegli Automatico o H.264 compatibile per selezionare una traccia audio.";

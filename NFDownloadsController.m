@@ -3,6 +3,14 @@
 #import "NFDownloadManager.h"
 #import <AVFoundation/AVFoundation.h>
 #import <AVKit/AVKit.h>
+extern BOOL AFDownloadVisible(NSString *filename);
+static NSArray *AFVisibleFiles(NSArray *files){
+    NSMutableArray *result=[NSMutableArray array];for(NSURL *u in files)if(AFDownloadVisible(u.lastPathComponent))[result addObject:u];return result;
+}
+static NSArray *AFVisibleJobs(NSArray *jobs){
+    NSMutableArray *result=[NSMutableArray array];for(NSDictionary *j in jobs)if(AFDownloadVisible(j[@"filename"]))[result addObject:j];return result;
+}
+
 
 static NSString *NFOfflineMetaKey(NSString *filename) {
     return [@"NineFin.DownloadMeta."
@@ -802,10 +810,10 @@ static const NSUInteger NFMaxQueueCards = 5;
 
 
     NSArray *updatedFiles =
-        [manager downloadedFiles] ?: @[];
+        AFVisibleFiles([manager downloadedFiles] ?: @[]);
 
     NSArray *updatedActive =
-        [manager activeDownloads] ?: @[];
+        AFVisibleJobs([manager activeDownloads] ?: @[]);
 
 
     NSArray *currentFiles =
@@ -861,10 +869,10 @@ static const NSUInteger NFMaxQueueCards = 5;
         [NFDownloadManager sharedManager];
 
     self.files =
-        [manager downloadedFiles];
+        AFVisibleFiles([manager downloadedFiles]);
 
     self.activeDownloads =
-        [manager activeDownloads];
+        AFVisibleJobs([manager activeDownloads]);
 
     [self renderActiveDownloadsHeader];
     [self.tableView reloadData];

@@ -1,5 +1,6 @@
 #import "AFLocalization.h"
 #import "NFDownloadManager.h"
+#import "AFTransport.h"
 #import <UIKit/UIKit.h>
 
 static NSString * const NFDownloadErrorDomain =
@@ -2676,6 +2677,15 @@ static const unsigned long long NFMinimumFreeBytes =
 }
 
 
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task didReceiveChallenge:(NSURLAuthenticationChallenge *)challenge completionHandler:(void (^)(NSURLSessionAuthChallengeDisposition,NSURLCredential *))done {
+    (void)session;
+    if(![challenge.protectionSpace.authenticationMethod isEqual:NSURLAuthenticationMethodServerTrust]){done(NSURLSessionAuthChallengePerformDefaultHandling,nil);return;}
+    NSURLCredential *credential=AFCheckedCredential(challenge,task.originalRequest.URL);
+    done(credential?NSURLSessionAuthChallengeUseCredential:NSURLSessionAuthChallengeCancelAuthenticationChallenge,credential);
+}
+- (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))done {
+    (void)session;(void)response;done(AFSameOrigin(task.originalRequest.URL,request.URL)?request:nil);
+}
 #pragma mark - NSURLSessionDownloadDelegate
 
 - (void)URLSession:(NSURLSession *)session

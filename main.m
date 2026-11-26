@@ -8,10 +8,13 @@
 #import <AVKit/AVKit.h>
 #import "NFDownloadManager.h"
 #import "NFDownloadsController.h"
+#import "AFTransport.h"
+#import <CommonCrypto/CommonDigest.h>
 
 static NSString *NFServer;
 static NSString *NFToken;
 static NSString *NFUser;
+static NSString *NFAccountName;
 static NSCache *NFImageCache;
 
 /*
@@ -60,6 +63,40 @@ static NSInteger NFStreamingBitrate(void) {
 }
 
 
+static NSInteger AFPlaybackMode(void){
+    NSNumber *v=[[NSUserDefaults standardUserDefaults] objectForKey:@"AfterFin.PlaybackMode"];
+    NSInteger m=v?v.integerValue:1;return m>=0&&m<=3?m:1;
+}
+static NSString *AFModeTitle(NSInteger mode){
+    switch(mode){
+        case 0:return AFText(@"Automatic playback");
+        case 2:return AFText(@"Direct play");
+        case 3:return AFText(@"Remux (direct stream)");
+        default:return AFText(@"Compatible H.264");
+    }
+}
+static NSDictionary *AFCodecLimit(NSString *property,NSString *value){
+    return @{@"Condition":@"LessThanEqual",@"Property":property,@"Value":value,@"IsRequired":@NO};
+}
+static NSDictionary *AFDeviceProfile(NSInteger mode,BOOL subtitles){
+    NSMutableArray *sub=[NSMutableArray array];
+    if(subtitles)for(NSString *format in @[@"srt",@"subrip",@"ass",@"ssa",@"pgs",@"pgssub",@"dvdsub",@"dvbsub",@"vtt",@"webvtt",@"mov_text",@"smi",@"ttml"])
+        [sub addObject:@{@"Format":format,@"Method":@"Encode"}];
+    return @{@"Name":@"AfterFin iOS 9 (ARMv7)",
+        @"MaxStreamingBitrate":@(NFStreamingBitrate()),@"MaxStaticBitrate":@(NFStreamingBitrate()),
+        @"DirectPlayProfiles":mode==1?@[]:@[
+            @{@"Container":@"mp4,m4v,mov",@"Type":@"Video",@"VideoCodec":@"h264",@"AudioCodec":@"aac"},
+            @{@"Container":@"mp3,m4a,aac",@"Type":@"Audio",@"AudioCodec":@"mp3,aac"}],
+        @"TranscodingProfiles":@[
+            @{@"Container":@"ts",@"Type":@"Video",@"VideoCodec":@"h264",@"AudioCodec":@"aac",@"Protocol":@"hls",@"Context":@"Streaming",@"MaxAudioChannels":@"2"},
+            @{@"Container":@"mp3",@"Type":@"Audio",@"AudioCodec":@"mp3",@"Protocol":@"http",@"Context":@"Streaming"}],
+        @"CodecProfiles":@[
+            @{@"Type":@"Video",@"Codec":@"h264",@"Conditions":@[
+                AFCodecLimit(@"VideoLevel",@"31"),AFCodecLimit(@"Width",@"1280"),AFCodecLimit(@"Height",@"720"),AFCodecLimit(@"VideoFramerate",@"30"),AFCodecLimit(@"VideoBitDepth",@"8")]},
+            @{@"Type":@"Audio",@"Codec":@"aac",@"Conditions":@[AFCodecLimit(@"AudioChannels",@"2")]}],
+        @"SubtitleProfiles":sub};
+}
+
 static BOOL NFHomeRailEnabled(NSInteger kind) {
     if (kind < 0 || kind > 3) return NO;
 
@@ -74,7 +111,7 @@ static BOOL NFHomeRailEnabled(NSInteger kind) {
 }
 
 static OSStatus NFSessionSaveStatus = errSecSuccess;
-static OSStatus NFCredentialsSaveStatus = errSecSuccess;
+
 
 static UIColor *NFBG(void) {
     return [UIColor colorWithRed:0.035 green:0.055 blue:0.078 alpha:1];
@@ -237,162 +274,121 @@ static NSDictionary *NFReadSession(NSString *account) {
 }
 
 
-static NSString *NFCredentialsAccount(NSString *server) {
-    return [NFCleanServer(server)
-        stringByAppendingString:@"|credentials"];
+static NSString *NFCredentialsAccount(NSString *server){return [NFCleanServer(server) stringByAppendingString:@"|credentials"];}
+static NSString *NFProfileKey(NSString *server,NSString *user){
+    if(!server.length||!user.length)return nil;
+    return [NSString stringWithFormat:@"profile|%@|%@",NFCleanServer(server),user];
 }
-
-static void NFStoreLoginCredentials(NSString *server,
-                                    NSString *username,
-                                    NSString *password) {
-    if (!server.length || !username.length) return;
-
-    NSDictionary *entry = @{
-        @"username": username,
-        @"password": password ?: @""
-    };
-
-    NSData *data = [NSJSONSerialization
-        dataWithJSONObject:entry options:0 error:NULL];
-    if (!data) return;
-
-    NSMutableDictionary *q =
-        [NFKeychainQueryForAccount(
-            NFCredentialsAccount(server)) mutableCopy];
-
-    SecItemDelete((__bridge CFDictionaryRef)q);
-
-    q[(__bridge id)kSecValueData] = data;
-    q[(__bridge id)kSecAttrAccessible] =
-        (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
-
-    OSStatus status =
-        SecItemAdd((__bridge CFDictionaryRef)q, NULL);
-
-    NFCredentialsSaveStatus = status;
-    NSLog(@"NineFin credentials Keychain status: %d",
-          (int)status);
-}
-
-static NSDictionary *NFLoginCredentials(NSString *server) {
-    if (!server.length) return nil;
-    return NFReadSession(NFCredentialsAccount(server));
-}
-
-static void NFSave(void) {
-    if (!NFServer.length || !NFToken.length || !NFUser.length)
-        return;
-
-    NFServer = NFCleanServer(NFServer);
-    NFRememberServer(NFServer);
-
-    NSMutableDictionary *query =
-        [NFKeychainQueryForAccount(NFServer) mutableCopy];
-
-    SecItemDelete((__bridge CFDictionaryRef)query);
-
-    NSDictionary *session = @{
-        @"server": NFServer,
-        @"token": NFToken,
-        @"user": NFUser
-    };
-
-    NSData *data = [NSJSONSerialization
-        dataWithJSONObject:session options:0 error:NULL];
-
-    if (!data) return;
-
-    query[(__bridge id)kSecValueData] = data;
-    query[(__bridge id)kSecAttrAccessible] =
-        (__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
-
-    OSStatus status =
-        SecItemAdd((__bridge CFDictionaryRef)query, NULL);
-
-    NFSessionSaveStatus = status;
-    NSLog(@"NineFin session Keychain status: %d", (int)status);
-}
-
-static void NFActivateServer(NSString *value) {
-    NFServer = [NFCleanServer(value) copy];
-    NFToken = nil;
-    NFUser = nil;
-
-    NSDictionary *session = NFReadSession(NFServer);
-
-    if ([session[@"token"] isKindOfClass:[NSString class]] &&
-        [session[@"user"] isKindOfClass:[NSString class]]) {
-        NFToken = session[@"token"];
-        NFUser = session[@"user"];
+static NSArray *NFProfiles(void){
+    id raw=[[NSUserDefaults standardUserDefaults] objectForKey:@"AfterFin.Profiles.v1"];
+    NSMutableArray *result=[NSMutableArray array];NSMutableSet *keys=[NSMutableSet set];
+    if([raw isKindOfClass:[NSArray class]])for(id p in raw){
+        if(![p isKindOfClass:[NSDictionary class]])continue;
+        NSString *server=p[@"server"],*user=p[@"user"];
+        if(![server isKindOfClass:[NSString class]]||![user isKindOfClass:[NSString class]]||!user.length)continue;
+        NSURL *u=[NSURL URLWithString:server];
+        if(!u.host.length||u.user||u.password||![@[@"http",@"https"] containsObject:u.scheme.lowercaseString])continue;
+        NSString *key=NFProfileKey(server,user);if([keys containsObject:key])continue;
+        [keys addObject:key];[result addObject:@{@"server":server,@"user":user,@"name":[p[@"name"] isKindOfClass:[NSString class]]?p[@"name"]:@"",@"key":key}];
     }
-
-    if (NFServer.length) {
-        [[NSUserDefaults standardUserDefaults]
-            setObject:NFServer forKey:@"NineFin.Server"];
+    return result;
+}
+static NSDictionary *NFProfileSession(NSString *server,NSString *user){
+    NSDictionary *v=NFReadSession(NFProfileKey(server,user));
+    if([v[@"server"] isEqual:server]&&[v[@"user"] isEqual:user]&&[v[@"token"] isKindOfClass:[NSString class]]&&[v[@"token"] length])return v;
+    v=NFReadSession(server);
+    return [v[@"server"] isEqual:server]&&[v[@"user"] isEqual:user]&&[v[@"token"] isKindOfClass:[NSString class]]&&[v[@"token"] length]?v:nil;
+}
+static NSDictionary *NFLoginCredentials(NSString *server){
+    NSDictionary *old=NFReadSession(NFCredentialsAccount(server));
+    return [old[@"username"] isKindOfClass:[NSString class]]?@{@"username":old[@"username"]}:nil;
+}
+static void NFRememberProfile(NSString *server,NSString *user,NSString *name){
+    NSString *key=NFProfileKey(server,user);if(!key)return;
+    NSMutableArray *profiles=[NFProfiles() mutableCopy];
+    NSUInteger index=[profiles indexOfObjectPassingTest:^BOOL(NSDictionary *p,NSUInteger idx,BOOL *stop){(void)idx;(void)stop;return [p[@"key"] isEqual:key];}];
+    NSDictionary *entry=@{@"server":server,@"user":user,@"name":name?:@"",@"key":key};
+    if(index==NSNotFound)[profiles addObject:entry];else profiles[index]=entry;
+    NSUserDefaults *d=[NSUserDefaults standardUserDefaults];[d setObject:profiles forKey:@"AfterFin.Profiles.v1"];
+    [d setObject:key forKey:@"AfterFin.ActiveProfile"];[d setObject:server forKey:@"NineFin.Server"];[d synchronize];
+}
+static void NFSave(void){
+    if(!NFServer.length||!NFToken.length||!NFUser.length)return;
+    NFServer=NFCleanServer(NFServer);NFRememberServer(NFServer);
+    NSString *key=NFProfileKey(NFServer,NFUser);
+    NSDictionary *session=@{@"server":NFServer,@"user":NFUser,@"token":NFToken,@"name":NFAccountName?:@""};
+    NSData *data=[NSJSONSerialization dataWithJSONObject:session options:0 error:NULL];if(!data)return;
+    NSMutableDictionary *query=[NFKeychainQueryForAccount(key) mutableCopy];
+    NSDictionary *attrs=@{(__bridge id)kSecValueData:data,(__bridge id)kSecAttrAccessible:(__bridge id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly};
+    OSStatus status=SecItemUpdate((__bridge CFDictionaryRef)query,(__bridge CFDictionaryRef)attrs);
+    if(status==errSecItemNotFound){[query addEntriesFromDictionary:attrs];status=SecItemAdd((__bridge CFDictionaryRef)query,NULL);}
+    NFSessionSaveStatus=status;
+    if(status==errSecSuccess&&!([NFReadSession(key)[@"token"] isEqual:NFToken]))NFSessionSaveStatus=errSecDecode;
+    if(NFSessionSaveStatus==errSecSuccess){
+        NFRememberProfile(NFServer,NFUser,NFAccountName);
+        /* Legacy token is retained for rollback; logout removes only the matching owner. */
+        SecItemDelete((__bridge CFDictionaryRef)NFKeychainQueryForAccount(NFCredentialsAccount(NFServer)));
     }
 }
-
-static void NFRestore(void) {
-    NSUserDefaults *defaults =
-        [NSUserDefaults standardUserDefaults];
-
-    // Migrazione dalla sessione unica di NineFin 0.3.
-    if (!NFServerList().count) {
-        NSDictionary *old = NFReadSession(@"jellyfin");
-
-        if ([old[@"server"] isKindOfClass:[NSString class]] &&
-            [old[@"token"] isKindOfClass:[NSString class]] &&
-            [old[@"user"] isKindOfClass:[NSString class]]) {
-            NFServer = old[@"server"];
-            NFToken = old[@"token"];
-            NFUser = old[@"user"];
-            NFSave();
+static BOOL NFActivateProfile(NSDictionary *profile){
+    NSDictionary *v=NFProfileSession(profile[@"server"],profile[@"user"]);if(!v)return NO;
+    NFServer=[v[@"server"] copy];NFUser=[v[@"user"] copy];NFToken=[v[@"token"] copy];
+    NFAccountName=[profile[@"name"] length]?[profile[@"name"] copy]:[v[@"name"] copy];
+    NFRememberProfile(NFServer,NFUser,NFAccountName);return YES;
+}
+static void NFActivateServer(NSString *value){
+    NSString *server=NFCleanServer(value),*active=[[NSUserDefaults standardUserDefaults] stringForKey:@"AfterFin.ActiveProfile"];
+    for(NSDictionary *p in NFProfiles())if([p[@"server"] isEqual:server]&&[p[@"key"] isEqual:active]&&NFActivateProfile(p))return;
+    for(NSDictionary *p in NFProfiles())if([p[@"server"] isEqual:server]&&NFActivateProfile(p))return;
+    NFServer=server;NFToken=nil;NFUser=nil;NFAccountName=nil;
+    NSDictionary *v=NFReadSession(server);
+    if([v[@"token"] isKindOfClass:[NSString class]]&&[v[@"user"] isKindOfClass:[NSString class]]&&[v[@"token"] length]&&[v[@"user"] length]){
+        NFToken=v[@"token"];NFUser=v[@"user"];NFAccountName=NFLoginCredentials(server)[@"username"]?:@"";
+        NFSave();
+    }
+    if(server.length)[[NSUserDefaults standardUserDefaults] setObject:server forKey:@"NineFin.Server"];
+}
+static void NFRestore(void){
+    NSUserDefaults *d=[NSUserDefaults standardUserDefaults];NSString *active=[d stringForKey:@"AfterFin.ActiveProfile"];
+    for(NSDictionary *p in NFProfiles())if([p[@"key"] isEqual:active]&&NFActivateProfile(p))return;
+    if(!NFServerList().count){
+        NSDictionary *old=NFReadSession(@"jellyfin");
+        if([old[@"server"] isKindOfClass:[NSString class]]&&[old[@"token"] isKindOfClass:[NSString class]]&&[old[@"user"] isKindOfClass:[NSString class]]){
+            NFServer=old[@"server"];NFToken=old[@"token"];NFUser=old[@"user"];NFAccountName=@"";
+            NFSave();if(NFSessionSaveStatus==errSecSuccess)SecItemDelete((__bridge CFDictionaryRef)NFKeychainQueryForAccount(@"jellyfin"));return;
         }
-
-        // Il vecchio item 0.3 non serve più dopo la migrazione.
-        if (NFServerList().count)
-            SecItemDelete((__bridge CFDictionaryRef)
-                NFKeychainQueryForAccount(@"jellyfin"));
-
-
     }
-
-    NSArray *servers = NFServerList();
-
-    NSString *selected =
-        [defaults stringForKey:@"NineFin.DefaultServer"];
-
-    if (![servers containsObject:selected])
-        selected = servers.firstObject;
-
-    if (selected.length)
-        NFActivateServer(selected);
+    NSArray *servers=NFServerList();NSString *selected=[d stringForKey:@"NineFin.DefaultServer"];
+    if(![servers containsObject:selected])selected=servers.firstObject;if(selected.length)NFActivateServer(selected);
 }
-
-static void NFLogout(void) {
-    if (NFServer.length) {
-        NSDictionary *query =
-            NFKeychainQueryForAccount(NFServer);
-        SecItemDelete((__bridge CFDictionaryRef)query);
+static void NFLogout(void){
+    NSString *key=NFProfileKey(NFServer,NFUser);
+    if(key){
+        SecItemDelete((__bridge CFDictionaryRef)NFKeychainQueryForAccount(key));
+        NSDictionary *old=NFReadSession(NFServer);if([old[@"user"] isEqual:NFUser])SecItemDelete((__bridge CFDictionaryRef)NFKeychainQueryForAccount(NFServer));
+        NSMutableArray *profiles=[NFProfiles() mutableCopy];NSIndexSet *matches=[profiles indexesOfObjectsPassingTest:^BOOL(NSDictionary *p,NSUInteger idx,BOOL *stop){(void)idx;(void)stop;return [p[@"key"] isEqual:key];}];
+        [profiles removeObjectsAtIndexes:matches];NSUserDefaults *d=[NSUserDefaults standardUserDefaults];
+        [d setObject:profiles forKey:@"AfterFin.Profiles.v1"];[d removeObjectForKey:@"AfterFin.ActiveProfile"];[d synchronize];
     }
-
-    NFToken = nil;
-    NFUser = nil;
+    NFToken=nil;NFUser=nil;NFAccountName=nil;
 }
-
-/*
- * Disconnessione esplicita dell'utente: oltre alla sessione
- * rimuove anche utente e password salvati per quel server.
- * I 401 automatici usano NFLogout() e mantengono il precompilato.
- */
-static void NFLogoutForgettingCredentials(void) {
-    if (NFServer.length) {
-        NSDictionary *query = NFKeychainQueryForAccount(
-            NFCredentialsAccount(NFServer));
-        SecItemDelete((__bridge CFDictionaryRef)query);
-    }
-
-    NFLogout();
+static void NFLogoutForgettingCredentials(void){NFLogout();}
+static BOOL NFDownloadBelongsToActiveProfile(NSDictionary *meta){
+    return NFServer.length&&NFUser.length&&[meta[@"server"] isEqual:NFServer]&&[meta[@"user"] isEqual:NFUser];
+}
+BOOL AFDownloadVisible(NSString *filename){
+    if(!filename.length)return NO;
+    NSDictionary *meta=[[NSUserDefaults standardUserDefaults] dictionaryForKey:[@"NineFin.DownloadMeta." stringByAppendingString:filename]];
+    return NFDownloadBelongsToActiveProfile(meta);
+}
+static NSString *NFScopeDownloadKey(NSString *legacy,NSString *itemId){
+    if(!NFServer.length||!NFUser.length||!itemId.length)return @"";
+    NSDictionary *defaults=[[NSUserDefaults standardUserDefaults] dictionaryRepresentation];
+    NSString *prefix=[NSString stringWithFormat:@"NineFin.DownloadMeta.%@.",legacy];
+    for(NSString *key in defaults)if([key hasPrefix:prefix]&&[defaults[key] isKindOfClass:[NSDictionary class]]&&NFDownloadBelongsToActiveProfile(defaults[key])&&[defaults[key][@"itemId"] isEqual:itemId])return legacy;
+    NSData *data=[NFProfileKey(NFServer,NFUser) dataUsingEncoding:NSUTF8StringEncoding];unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(data.bytes,(CC_LONG)data.length,digest);NSMutableString *hash=[NSMutableString string];for(int i=0;i<16;i++)[hash appendFormat:@"%02x",digest[i]];
+    return [NSString stringWithFormat:@"af_%@__%@",hash,itemId];
 }
 
 static NSURL *NFURL(NSString *path) {
@@ -430,7 +426,7 @@ static NSString *NFAuthorizationValue(NSString *token) {
         name = [name stringByReplacingOccurrencesOfString:@"\""
             withString:@""];
         prefix = [NSString stringWithFormat:
-            @"MediaBrowser Client=\"NineFin\", "
+            @"MediaBrowser Client=\"AfterFin\", "
              "Device=\"%@\", DeviceId=\"%@\", Version=\"%@\"",
             name, NFDevice(), version.length ? version : @"0"];
     });
@@ -551,8 +547,7 @@ NFRequestForPersistedDownloadJob(
         NSString *jellyfinItemId =
             parts[0];
 
-        if (!jellyfinItemId.length ||
-            ![storageKey hasSuffix:jellyfinItemId])
+        if (!jellyfinItemId.length)
             continue;
 
         matchedServer = base;
@@ -573,8 +568,11 @@ NFRequestForPersistedDownloadJob(
      * Non usiamo NFToken globale:
      * un altro server potrebbe essere selezionato.
      */
-    NSDictionary *session =
-        NFReadSession(matchedServer);
+    NSString *filename=job[@"filename"];
+    if(![filename isKindOfClass:[NSString class]]||!filename.length)return nil;
+    NSDictionary *meta=[[NSUserDefaults standardUserDefaults] dictionaryForKey:[@"NineFin.DownloadMeta." stringByAppendingString:filename]];
+    if(![meta[@"server"] isEqual:matchedServer]||![meta[@"itemId"] isEqual:matchedItemId]||![meta[@"user"] isKindOfClass:[NSString class]])return nil;
+    NSDictionary *session=NFProfileSession(matchedServer,meta[@"user"]);
 
     NSString *token =
         session[@"token"];
@@ -628,6 +626,10 @@ static void NFRequest(NSString *path, NSString *method,
      * sul main thread mentre questa callback gira in background.
      */
     NSString *requestToken = [NFToken copy];
+    NSString *requestServer=[NFServer copy],*requestUser=[NFUser copy];
+    if(!AFSameOrigin(NFURL(path),[NSURL URLWithString:requestServer])){
+        if(completion)completion(nil,[NSError errorWithDomain:@"AfterFin.Origin" code:400 userInfo:@{NSLocalizedDescriptionKey:@"Invalid server origin"}]);return;
+    }
 
     NSMutableURLRequest *r =
         [NSMutableURLRequest requestWithURL:NFURL(path)];
@@ -643,7 +645,7 @@ static void NFRequest(NSString *path, NSString *method,
             forHTTPHeaderField:@"Content-Type"];
     }
 
-    [[[NSURLSession sharedSession]
+    [[AFSession()
         dataTaskWithRequest:r
         completionHandler:^(NSData *data, NSURLResponse *response,
                             NSError *networkError) {
@@ -693,6 +695,9 @@ static void NFRequest(NSString *path, NSString *method,
         }
 
         dispatch_async(dispatch_get_main_queue(), ^{
+            if(![(NFServer?:@"") isEqual:(requestServer?:@"")]||![(NFUser?:@"") isEqual:(requestUser?:@"")]||![(NFToken?:@"") isEqual:(requestToken?:@"")]){
+                if(completion)completion(nil,[NSError errorWithDomain:@"AfterFin.ProfileChanged" code:499 userInfo:@{NSLocalizedDescriptionKey:@"Profile changed"}]);return;
+            }
             if (completion) completion(result, error);
         });
     }] resume];
@@ -856,47 +861,7 @@ NFOfflineSyncOne(
         server.length &&
         [server isEqualToString:NFServer];
 
-    BOOL legacyUser =
-        ![user isKindOfClass:
-            [NSString class]] ||
-        !user.length;
-
-    BOOL sameUser =
-        legacyUser
-            ? sameServer
-            : [user isEqualToString:NFUser];
-
-    /*
-     * Migrazione download creati prima che NineFin
-     * salvasse l'utente Jellyfin nei metadata.
-     *
-     * La adottiamo solo se il server coincide
-     * con quello attualmente autenticato.
-     */
-    if (legacyUser &&
-        sameServer &&
-        NFUser.length) {
-
-        NSMutableDictionary *m =
-            [meta mutableCopy];
-
-        m[@"user"] = NFUser;
-
-        [[NSUserDefaults standardUserDefaults]
-            setObject:m
-            forKey:key];
-
-        [[NSUserDefaults standardUserDefaults]
-            synchronize];
-
-        NSLog(
-            @"NineFin offline sync %@: "
-             @"legacy metadata adopted for user %@",
-            itemId,
-            NFUser);
-
-        user = NFUser;
-    }
+    BOOL sameUser=[user isKindOfClass:[NSString class]]&&[user isEqualToString:NFUser];
 
     if (!itemId.length ||
         !sameServer ||
@@ -1480,6 +1445,7 @@ typedef void (^NFBackgroundSessionCompletion)();
 @property (strong, nonatomic) UIWindow *window;
 - (void)showLogin;
 - (void)showLibrary;
+- (void)showProfilesFrom:(UIViewController *)host;
 - (void)nfDownloadManagerCompleted:
     (NSNotification *)notification;
 
@@ -1529,6 +1495,9 @@ typedef void (^NFBackgroundSessionCompletion)();
 @property (assign, nonatomic) BOOL didStop;
 @property (assign, nonatomic) BOOL observingPlaybackEnd;
 @property (copy, nonatomic) NSString *playMethod;
+@property (strong, nonatomic) AFPlaybackTrust *playbackTrust;
+@property (strong, nonatomic) AVPlayerItem *observedStatusItem;
+@property (assign, nonatomic) BOOL playbackErrorShown;
 // File locale riprodotto: se il server non risponde la posizione
 // finisce nella coda di sync offline invece di andare persa.
 @property (copy, nonatomic) NSURL *localFileURL;
@@ -1552,6 +1521,7 @@ typedef void (^NFBackgroundSessionCompletion)();
             audio:(NSNumber *)audio
          subtitle:(NSNumber *)subtitle
          sourceId:(NSString *)sourceId;
+- (void)nfNegotiateItem:(NSDictionary *)item audio:(NSNumber *)audio subtitle:(NSNumber *)subtitle sourceId:(NSString *)sourceId mode:(NSInteger)mode retry:(BOOL)retry;
 @end
 
 
@@ -1710,11 +1680,12 @@ typedef void (^NFBackgroundSessionCompletion)();
     self.passwordField.secureTextEntry = YES;
 
     self.serverField.text = NFServer ?: @"";
+    if(NFProfiles().count)self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc]initWithTitle:AFText(@"Profiles") style:UIBarButtonItemStylePlain target:self action:@selector(openProfiles)];
 
     NSDictionary *saved = NFLoginCredentials(NFServer);
     if (saved) {
         self.userField.text = saved[@"username"];
-        self.passwordField.text = saved[@"password"];
+        self.passwordField.text = @"";
     }
 
     [self.serverField addTarget:self
@@ -1789,6 +1760,7 @@ typedef void (^NFBackgroundSessionCompletion)();
     [self.navigationController pushViewController:vc animated:YES];
 }
 
+- (void)openProfiles {[(NFAppDelegate *)[UIApplication sharedApplication].delegate showProfilesFrom:self];}
 - (void)login {
     [self.view endEditing:YES];
 
@@ -1846,46 +1818,13 @@ typedef void (^NFBackgroundSessionCompletion)();
             return;
         }
 
-        NFToken = token;
-        NFUser = userId;
+        NFToken=token;NFUser=userId;NFAccountName=[user[@"Name"] isKindOfClass:[NSString class]]?user[@"Name"]:self.userField.text;
         NFSave();
-        NFStoreLoginCredentials(
-            NFServer, self.userField.text,
-            self.passwordField.text);
+        BOOL saved=NFSessionSaveStatus==errSecSuccess&&[NFReadSession(NFProfileKey(NFServer,NFUser))[@"token"] isEqual:NFToken];
+        self.passwordField.text=@"";
+        NFAppDelegate *app=(NFAppDelegate *)[UIApplication sharedApplication].delegate;[app showLibrary];
+        if(!saved)dispatch_async(dispatch_get_main_queue(),^{NFAlert(app.window.rootViewController,AFText(@"Profile not saved"),AFText(@"The session could not be saved in Keychain."));});
 
-        NSDictionary *verification = NFReadSession(NFServer);
-        BOOL sessionOK =
-            [verification[@"token"] isEqual:NFToken];
-
-        NSDictionary *savedLogin =
-            NFLoginCredentials(NFServer);
-        BOOL credentialsOK =
-            [savedLogin[@"username"]
-                isEqual:self.userField.text];
-
-        self.passwordField.text = @"";
-
-        NFAppDelegate *app =
-            (NFAppDelegate *)[UIApplication sharedApplication].delegate;
-
-        [app showLibrary];
-
-        if (!sessionOK || !credentialsOK) {
-            NSString *message = [NSString stringWithFormat:
-                AFText(@"Salvataggio Keychain non verificato.\n"
-                 @"Sessione: %d\nCredenziali: %d\n"
-                 @"Lettura sessione: %@\n"
-                 @"Lettura credenziali: %@"),
-                (int)NFSessionSaveStatus,
-                (int)NFCredentialsSaveStatus,
-                sessionOK ? @"OK" : AFText(@"ERRORE"),
-                credentialsOK ? @"OK" : AFText(@"ERRORE")];
-
-            dispatch_async(dispatch_get_main_queue(), ^{
-                NFAlert(app.window.rootViewController,
-                    AFText(@"Diagnostica Keychain"), message);
-            });
-        }
     });
 }
 
@@ -2058,7 +1997,8 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
     // Chiave per dimensione: le miniature da 120 px non devono
     // finire nella scheda dettagli (260 px) e viceversa.
-    NSString *cacheKey = [itemId stringByAppendingString:@"@120"];
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%@@120",NFServer?:@"",NFUser?:@"",itemId];
+    cell.accessibilityIdentifier=cacheKey;
 
     UIImage *cached = itemId.length
         ? [NFSharedImageCache() objectForKey:cacheKey] : nil;
@@ -2079,7 +2019,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
     __weak UITableViewCell *weakCell = cell;
 
-    [[[NSURLSession sharedSession]
+    [[AFSession()
         dataTaskWithRequest:r
         completionHandler:^(NSData *data, NSURLResponse *response,
                             NSError *error) {
@@ -2098,7 +2038,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
         dispatch_async(dispatch_get_main_queue(), ^{
             UITableViewCell *target = weakCell;
             if ([target.accessibilityIdentifier
-                    isEqualToString:itemId]) {
+                    isEqualToString:cacheKey]) {
                 target.imageView.image = image;
                 [target setNeedsLayout];
             }
@@ -2151,261 +2091,91 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 - (void)playItem:(NSDictionary *)item {
     [self playItem:item audio:nil subtitle:nil sourceId:nil];
 }
-
-- (void)playItem:(NSDictionary *)item
-            audio:(NSNumber *)audio
-         subtitle:(NSNumber *)subtitle
-         sourceId:(NSString *)sourceId {
-    NSString *itemId = item[@"Id"];
-
-    if (!subtitle)
-        subtitle = NFDefaultSubtitleChoice();
-
-    NSDictionary *profile = @{
-        @"Name": @"AfterFin iOS 9",
-        @"DirectPlayProfiles": @[],
-        @"TranscodingProfiles": @[
-            @{
-                @"Container": @"ts",
-                @"Type": @"Video",
-                @"VideoCodec": @"h264",
-                @"AudioCodec": @"aac",
-                @"Protocol": @"hls",
-                @"Context": @"Streaming", @"MaxAudioChannels": @"2"
-            },
-            @{
-                @"Container": @"mp3",
-                @"Type": @"Audio",
-                @"AudioCodec": @"mp3",
-                @"Protocol": @"http",
-                @"Context": @"Streaming"
-            }
-        ],
-        /*
-         * Limiti del decoder H.264 dei SoC A5/A5X/A6 (iPad mini 1,
-         * iPhone 4S, iPad 2/3): High profile fino al livello 4.1 e
-         * 1080p. Jellyfin li applica anche all'output del transcode.
-         */
-        @"CodecProfiles": @[
-            @{
-                @"Type": @"Video",
-                @"Codec": @"h264",
-                @"Conditions": @[
-                    @{ @"Condition": @"LessThanEqual",
-                       @"Property": @"VideoLevel",
-                       @"Value": @"31",
-                       @"IsRequired": @NO },
-                    @{ @"Condition": @"LessThanEqual",
-                       @"Property": @"Width",
-                       @"Value": @"1280",
-                       @"IsRequired": @NO },
-                    @{ @"Condition": @"LessThanEqual",
-                       @"Property": @"Height",
-                       @"Value": @"720",
-                       @"IsRequired": @NO }
-                ]
-            }
-        ]
-    };
-
-
-    NSMutableDictionary *effectiveProfile =
-        [profile mutableCopy];
-
-    if (!subtitle || subtitle.integerValue >= 0) {
-        NSMutableArray *profiles = [NSMutableArray array];
-
-        for (NSString *format in
-             @[@"srt", @"subrip", @"ass", @"ssa",
-               @"pgs", @"pgssub", @"dvdsub", @"dvbsub", @"vtt", @"webvtt", @"mov_text", @"smi", @"ttml"]) {
-            [profiles addObject:@{
-                @"Format": format,
-                @"Method": @"Encode"
-            }];
-        }
-
-        effectiveProfile[@"SubtitleProfiles"] = profiles;
+- (void)playItem:(NSDictionary *)item audio:(NSNumber *)audio subtitle:(NSNumber *)subtitle sourceId:(NSString *)sourceId {
+    [self nfNegotiateItem:item audio:audio subtitle:subtitle?:NFDefaultSubtitleChoice() sourceId:sourceId mode:AFPlaybackMode() retry:NO];
+}
+- (void)nfNegotiateItem:(NSDictionary *)item audio:(NSNumber *)audio subtitle:(NSNumber *)subtitle sourceId:(NSString *)sourceId mode:(NSInteger)mode retry:(BOOL)retry {
+    NSString *itemId=item[@"Id"];
+    if(![itemId isKindOfClass:[NSString class]]||!itemId.length||!NFUser.length||!NFToken.length)return;
+    BOOL wantsSubtitles=!subtitle||subtitle.integerValue>=0;
+    BOOL explicitSubtitle=subtitle&&subtitle.integerValue>=0;
+    // In direct play or remux-only mode, explicit burn-in requires re-encoding.
+    if(explicitSubtitle&&(mode==2||mode==3)){
+        NFAlert(self,AFText(@"Sottotitoli"),AFText(@"Choose Compatible H.264 or Automatic to burn subtitles."));return;
     }
-
-    if (!NFUser.length) {
-        [(NFAppDelegate *)[UIApplication sharedApplication].delegate
-            showLogin];
-        return;
-    }
-
-    NSMutableDictionary *body = [@{
-        @"DeviceProfile": effectiveProfile,
-        @"UserId": NFUser,
-
-        @"EnableDirectPlay": @NO,
-        @"EnableDirectStream": @NO,
-        @"EnableTranscoding": @YES,
-        @"AllowVideoStreamCopy": @NO,
-        @"AllowAudioStreamCopy": @NO,
-        @"MaxStreamingBitrate": @(NFStreamingBitrate()),
-        @"MaxAudioChannels": @2,
-        @"AlwaysBurnInSubtitleWhenTranscoding": @(!subtitle||subtitle.integerValue>=0)
-    } mutableCopy];
-
-    if (sourceId.length) {
-        body[@"MediaSourceId"] = sourceId;
-
-        if (audio)
-            body[@"AudioStreamIndex"] = audio;
-
-        if (subtitle && subtitle.integerValue >= 0) {
-            body[@"SubtitleStreamIndex"] = subtitle;
-            body[@"AlwaysBurnInSubtitleWhenTranscoding"] = @YES;
+    if(audio&&audio.integerValue>=0&&mode==2){NFAlert(self,AFText(@"Errore riproduzione"),AFText(@"Choose Automatic or Compatible H.264 to select an audio track."));return;}
+    BOOL direct=(mode==0||mode==2)&&!explicitSubtitle&&(!audio||audio.integerValue<0);
+    BOOL remux=(mode==0||mode==3)&&!explicitSubtitle;
+    BOOL transcode=(mode==0||mode==1);
+    NSMutableDictionary *body=[@{@"DeviceProfile":AFDeviceProfile(mode,wantsSubtitles),@"UserId":NFUser,
+        @"EnableDirectPlay":direct?@YES:@NO,@"EnableDirectStream":remux?@YES:@NO,@"EnableTranscoding":transcode?@YES:@NO,
+        @"AllowVideoStreamCopy":remux?@YES:@NO,@"AllowAudioStreamCopy":remux?@YES:@NO,
+        @"MaxStreamingBitrate":@(NFStreamingBitrate()),@"MaxAudioChannels":@2,
+        @"AlwaysBurnInSubtitleWhenTranscoding":wantsSubtitles?@YES:@NO} mutableCopy];
+    if(sourceId.length){body[@"MediaSourceId"]=sourceId;if(audio)body[@"AudioStreamIndex"]=audio;if(subtitle)body[@"SubtitleStreamIndex"]=subtitle;}
+    else if(subtitle.integerValue==-1)body[@"SubtitleStreamIndex"]=@(-1);
+    NSString *path=[NSString stringWithFormat:@"/Items/%@/PlaybackInfo?UserId=%@",itemId,NFUser];
+    NSString *requestServer=[NFServer copy],*requestUser=[NFUser copy],*requestToken=[NFToken copy];
+    __weak NFLibraryController *weak=self;
+    NFRequest(path,@"POST",body,^(id result,NSError *error){
+        NFLibraryController *vc=weak;if(!vc||![NFServer isEqual:requestServer]||![NFUser isEqual:requestUser]||![NFToken isEqual:requestToken])return;
+        if(error){NFAlert(vc,AFText(@"Errore riproduzione"),error.localizedDescription);return;}
+        if(![result isKindOfClass:[NSDictionary class]]){NFAlert(vc,AFText(@"Errore riproduzione"),AFText(@"Invalid playback response."));return;}
+        NSArray *sources=result[@"MediaSources"];NSDictionary *source=nil;
+        if([sources isKindOfClass:[NSArray class]])for(id candidate in sources){
+            if(![candidate isKindOfClass:[NSDictionary class]])continue;
+            if(!sourceId.length||[candidate[@"Id"] isEqual:sourceId]){source=candidate;break;}
         }
-    }
-
-    // "Disattivati" vale anche senza media source scelta
-    // (riproduzione diretta da Home o dalla lista episodi).
-    if (subtitle.integerValue == -1)
-        body[@"SubtitleStreamIndex"] = @(-1);
-
-    NSString *path = [NSString stringWithFormat:
-        @"/Items/%@/PlaybackInfo?UserId=%@",
-        itemId, NFUser];
-
-    NFRequest(path, @"POST", body,
-              ^(id result, NSError *error) {
-
-        if (error) {
-            NFAlert(self, AFText(@"Errore riproduzione"),
-                error.localizedDescription);
-            return;
-        }
-
-        NSArray *sources = result[@"MediaSources"];
-        if (![sources isKindOfClass:[NSArray class]] ||
-            !sources.count) {
-            NFAlert(self, AFText(@"Nessuna sorgente"),
-                AFText(@"Jellyfin non ha restituito sorgenti multimediali."));
-            return;
-        }
-
-        NSDictionary *source=sources[0];
-        if(sourceId.length){
-            source=nil;
-            for(NSDictionary *candidate in sources)if([candidate[@"Id"] isEqual:sourceId]){source=candidate;break;}
-            if(!source){NFAlert(self,AFText(@"Nessuna sorgente"),AFText(@"Jellyfin non ha restituito sorgenti multimediali."));return;}
-        }
-        NSString *stream = source[@"TranscodingUrl"];
-
-        if (![stream isKindOfClass:[NSString class]] ||
-            !stream.length) {
-            NFAlert(self, AFText(@"Transcodifica non disponibile"),
-                AFText(@"Jellyfin non ha restituito uno stream "
-                 "compatibile. Verifica i permessi di transcodifica "
-                 "e il profilo del server."));
-            return;
-        }
-
-        NSURL *url = NFURL(stream);
-        NSURL *serverURL = NFURL(@"/");
-
-        if (!url || url.user || url.password || ![url.scheme.lowercaseString isEqualToString:serverURL.scheme.lowercaseString] ||
-            ![url.host.lowercaseString isEqualToString:serverURL.host.lowercaseString] ||
-            ![(url.port?:@([url.scheme.lowercaseString isEqual:@"https"]?443:80)) isEqual:(serverURL.port?:@([serverURL.scheme.lowercaseString isEqual:@"https"]?443:80))]) {
-            NFAlert(self, AFText(@"URL non valido"),
-                AFText(@"Il server ha restituito uno stream "
-                 "su un host differente."));
-            return;
-        }
-
-        NSURLComponents *components =
-            [NSURLComponents componentsWithURL:url
-                resolvingAgainstBaseURL:NO];
-
-        BOOL hasKey = NO;
-        for (NSURLQueryItem *q in components.queryItems) {
-            if ([q.name.lowercaseString isEqualToString:@"apikey"] ||
-                [q.name.lowercaseString isEqualToString:@"api_key"]) {
-                hasKey = YES;
-                break;
-            }
-        }
-
-        if (!hasKey) {
-            NSMutableArray *queries =
-                [components.queryItems mutableCopy] ?:
-                    [NSMutableArray array];
-
-            [queries addObject:
-                [NSURLQueryItem queryItemWithName:@"ApiKey"
-                    value:NFToken]];
-
-            components.queryItems = queries;
-        }
-
-        /*
-         * Senza MediaSourceId Jellyfin ignora SubtitleStreamIndex=-1
-         * e incide il sottotitolo predefinito (es. da "Continua a
-         * guardare"): lo togliamo direttamente dall'URL HLS.
-         */
-        NSNumber *selected=subtitle;
-        if(!selected&&[source[@"DefaultSubtitleStreamIndex"] isKindOfClass:[NSNumber class]])selected=source[@"DefaultSubtitleStreamIndex"];
-        NSMutableDictionary *forced=[@{@"MaxWidth":@"1280",@"MaxHeight":@"720",@"MaxFramerate":@"30",
-          @"MaxVideoBitDepth":@"8",@"Profile":@"main",@"Level":@"31",@"VideoCodec":@"h264",
-          @"AudioCodec":@"aac",@"MaxAudioChannels":@"2",@"TranscodingMaxAudioChannels":@"2",
-          @"AllowVideoStreamCopy":@"false",@"AllowAudioStreamCopy":@"false"} mutableCopy];
         NSString *sid=[source[@"Id"] isKindOfClass:[NSString class]]?source[@"Id"]:nil;
-        if(sid.length)forced[@"MediaSourceId"]=sid;
-        if(audio&&audio.integerValue>=0)forced[@"AudioStreamIndex"]=audio.stringValue;
-        if(selected){
-            forced[@"SubtitleStreamIndex"]=selected.stringValue;
-            forced[@"EnableSubtitlesInManifest"]=@"false";
-            if(selected.integerValue>=0){
-                BOOL found=NO;
-                for(NSDictionary *track in source[@"MediaStreams"])if([track[@"Type"] isEqual:@"Subtitle"]&&[track[@"Index"] isEqual:selected]){found=YES;break;}
-                if(!found){NFAlert(self,AFText(@"Tracce non caricate"),AFText(@"Attendi il caricamento dei dettagli."));return;}
-                forced[@"SubtitleMethod"]=@"Encode";forced[@"AlwaysBurnInSubtitleWhenTranscoding"]=@"true";
-            }else{forced[@"SubtitleMethod"]=@"Drop";forced[@"AlwaysBurnInSubtitleWhenTranscoding"]=@"false";}
+        if(!sid.length){
+            NSString *reason=[result[@"ErrorCode"] isKindOfClass:[NSString class]]?result[@"ErrorCode"]:AFText(@"Jellyfin non ha restituito sorgenti multimediali.");
+            NFAlert(vc,AFText(@"Nessuna sorgente"),reason);return;
         }
-        NSMutableSet *replace=[NSMutableSet setWithArray:@[@"subtitlestreamindex",@"subtitlemethod",@"subtitlecodec",@"alwaysburninsubtitlewhentranscoding",@"enablesubtitlesinmanifest"]];
-        if(!selected)[replace removeAllObjects];
-        for(NSString *key in forced)[replace addObject:key.lowercaseString];
-        NSMutableArray *queries=[NSMutableArray array];
-        for(NSURLQueryItem *q in components.queryItems)if(![replace containsObject:q.name.lowercaseString])[queries addObject:q];
-        for(NSString *key in forced)[queries addObject:[NSURLQueryItem queryItemWithName:key value:forced[key]]];
+        NSNumber *defaultSub=[source[@"DefaultSubtitleStreamIndex"] isKindOfClass:[NSNumber class]]?source[@"DefaultSubtitleStreamIndex"]:nil;
+        NSNumber *selected=subtitle?:defaultSub;
+        // Bind the track to its actual source. Do not mutate Jellyfin's URL
+        // parameters: negotiate again, once, when the server resolves a source.
+        if(!retry&&((!sourceId.length&&(audio||subtitle))||(!subtitle&&selected&&selected.integerValue>=0&&mode==0))){
+            [vc nfNegotiateItem:item audio:audio subtitle:selected sourceId:sid mode:(!subtitle&&selected.integerValue>=0&&mode==0)?1:mode retry:YES];return;
+        }
+        if(selected&&selected.integerValue>=0){
+            BOOL found=NO;NSArray *tracks=[source[@"MediaStreams"] isKindOfClass:[NSArray class]]?source[@"MediaStreams"]:@[];for(id track in tracks)if([track isKindOfClass:[NSDictionary class]]&&[track[@"Type"] isEqual:@"Subtitle"]&&[track[@"Index"] isEqual:selected]){found=YES;break;}
+            if(!found){NFAlert(vc,AFText(@"Sottotitoli"),AFText(@"Tracce non caricate"));return;}
+        }
+        NSString *method=nil;NSString *stream=nil;
+        if(direct&&(!selected||selected.integerValue<0)&&[source[@"SupportsDirectPlay"] boolValue]){
+            NSString *kind=[item[@"MediaType"] isEqual:@"Audio"]?@"Audio":@"Videos";
+            NSURLComponents *c=[NSURLComponents componentsWithURL:NFURL([NSString stringWithFormat:@"/%@/%@/stream",kind,itemId]) resolvingAgainstBaseURL:NO];
+            c.queryItems=@[[NSURLQueryItem queryItemWithName:@"Static" value:@"true"],[NSURLQueryItem queryItemWithName:@"MediaSourceId" value:sid]];
+            stream=c.URL.absoluteString;method=@"DirectPlay";
+        }else{
+            NSString *url=[source[@"TranscodingUrl"] isKindOfClass:[NSString class]]?source[@"TranscodingUrl"]:nil;
+            if(mode==2||(mode==3&&(![source[@"SupportsDirectStream"] boolValue]||!url.length))){
+                NFAlert(vc,AFText(@"Errore riproduzione"),AFText(@"This file needs Compatible H.264 or Automatic playback."));return;
+            }
+            if(!url.length){NFAlert(vc,AFText(@"Transcodifica non disponibile"),AFText(@"Jellyfin did not return a compatible stream. Check playback permissions and server logs."));return;}
+            stream=url;method=mode==3?@"DirectStream":@"Transcode";
+        }
+        NSURL *url=NFURL(stream),*origin=[NSURL URLWithString:requestServer];
+        if(!AFSameOrigin(url,origin)){NFAlert(vc,AFText(@"URL non valido"),AFText(@"Il server ha restituito uno stream su un host differente."));return;}
+        NSURLComponents *components=[NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO];
+        NSMutableArray *queries=[components.queryItems mutableCopy]?:[NSMutableArray array];
+        BOOL hasKey=NO;for(NSURLQueryItem *q in queries)if([@[@"apikey",@"api_key"] containsObject:q.name.lowercaseString]){hasKey=YES;break;}
+        if(!hasKey)[queries addObject:[NSURLQueryItem queryItemWithName:@"api_key" value:requestToken]];
         components.queryItems=queries;
-
-        NFTrackedPlayerController *playerVC =
-
-            [[NFTrackedPlayerController alloc] init];
-
-        playerVC.playMethod = @"Transcode";
-
-        // Il seek avverrà su AVPlayer, non sull'URL HLS.
-        NSDictionary *userData =
-            [item[@"UserData"] isKindOfClass:[NSDictionary class]]
-                ? item[@"UserData"] : nil;
-
-        long long resumeTicks =
-            [userData[@"PlaybackPositionTicks"] longLongValue];
-
-        if (resumeTicks < 0) resumeTicks = 0;
-
-        playerVC.itemId = itemId;
-        playerVC.mediaSourceId =
-            [source[@"Id"] isKindOfClass:[NSString class]]
-                ? source[@"Id"] : nil;
-        playerVC.playSessionId =
-            [result[@"PlaySessionId"] isKindOfClass:[NSString class]]
-                ? result[@"PlaySessionId"] : nil;
-        playerVC.resumeTicks = resumeTicks;
-
-        playerVC.player =
-            [AVPlayer playerWithURL:components.URL];
-
-        UIViewController *presenter =
-            self.navigationController.topViewController ?: self;
-
-        [presenter presentViewController:playerVC
-            animated:YES completion:^{
-                [playerVC.player play];
-            }];
+        NSLog(@"AfterFin playback negotiated: mode=%ld method=%@ subtitles=%@ source=%@",(long)mode,method,selected?:@"auto",sid.length?@"resolved":@"missing");
+        NFTrackedPlayerController *playerVC=[[NFTrackedPlayerController alloc]init];
+        playerVC.playMethod=method;playerVC.itemId=itemId;playerVC.mediaSourceId=sid;
+        playerVC.playSessionId=[result[@"PlaySessionId"] isKindOfClass:[NSString class]]?result[@"PlaySessionId"]:nil;
+        NSDictionary *data=[item[@"UserData"] isKindOfClass:[NSDictionary class]]?item[@"UserData"]:nil;
+        playerVC.resumeTicks=MAX(0,[data[@"PlaybackPositionTicks"] longLongValue]);
+        AVURLAsset *asset=[AVURLAsset URLAssetWithURL:components.URL options:nil];
+        playerVC.playbackTrust=[[AFPlaybackTrust alloc]initWithOrigin:origin];
+        [asset.resourceLoader setDelegate:playerVC.playbackTrust queue:dispatch_get_main_queue()];
+        playerVC.player=[AVPlayer playerWithPlayerItem:[AVPlayerItem playerItemWithAsset:asset]];
+        UIViewController *presenter=vc.navigationController.topViewController?:vc;
+        if(!presenter.view.window||presenter.presentedViewController)return;
+        [presenter presentViewController:playerVC animated:YES completion:^{[playerVC.player play];}];
     });
 }
 
@@ -2413,6 +2183,7 @@ forRowAtIndexPath:(NSIndexPath *)indexPath {
 
 
 static void *NFResumeContext = &NFResumeContext;
+static void *AFStatusContext = &AFStatusContext;
 
 @implementation NFTrackedPlayerController
 
@@ -2587,6 +2358,10 @@ static void *NFResumeContext = &NFResumeContext;
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if(!self.observedStatusItem&&self.player.currentItem){
+        self.observedStatusItem=self.player.currentItem;
+        [self.observedStatusItem addObserver:self forKeyPath:@"status" options:NSKeyValueObservingOptionInitial|NSKeyValueObservingOptionNew context:AFStatusContext];
+    }
 
     if (!self.observingPlaybackEnd &&
         self.player.currentItem) {
@@ -2652,6 +2427,7 @@ static void *NFResumeContext = &NFResumeContext;
 
 
 - (void)stopResumeObservation {
+    if(self.observedStatusItem){[self.observedStatusItem removeObserver:self forKeyPath:@"status" context:AFStatusContext];self.observedStatusItem=nil;}
     if (self.observingResume && self.resumeItem) {
         [self.resumeItem removeObserver:self
             forKeyPath:@"status" context:NFResumeContext];
@@ -2664,6 +2440,19 @@ static void *NFResumeContext = &NFResumeContext;
                        ofObject:(id)object
                          change:(NSDictionary *)change
                         context:(void *)context {
+    if(context==AFStatusContext){
+        if(self.observedStatusItem.status==AVPlayerItemStatusFailed&&!self.playbackErrorShown){
+            self.playbackErrorShown=YES;
+            NSError *e=self.observedStatusItem.error;
+            AVPlayerItemErrorLogEvent *event=self.observedStatusItem.errorLog.events.lastObject;
+            NSString *detail=[NSString stringWithFormat:@"%@ (%ld) · %@ %ld",e.domain?:@"AVPlayer",(long)e.code,event.errorDomain?:@"HTTP",(long)event.errorStatusCode];
+            NSLog(@"AfterFin player failed: %@",detail);
+            __weak NFTrackedPlayerController *weak=self;
+            dispatch_async(dispatch_get_main_queue(),^{
+                NFTrackedPlayerController *vc=weak;if(vc&&vc.view.window&&!vc.presentedViewController)NFAlert(vc,AFText(@"Errore riproduzione"),[detail stringByAppendingFormat:@"\n%@",AFText(@"Try Compatible H.264 and check the HTTPS certificate.")]);
+            });
+        }return;
+    }
     if (context != NFResumeContext) {
         [super observeValueForKeyPath:keyPath
             ofObject:object change:change context:context];
@@ -2752,7 +2541,8 @@ static void NFPoster(NSString *itemId, UIImageView *view) {
 
     view.accessibilityIdentifier = itemId;
 
-    NSString *cacheKey = [itemId stringByAppendingString:@"@260"];
+    NSString *cacheKey = [NSString stringWithFormat:@"%@|%@|%@@260",NFServer?:@"",NFUser?:@"",itemId];
+    view.accessibilityIdentifier=cacheKey;
 
     UIImage *cached = [NFSharedImageCache() objectForKey:cacheKey];
     if (cached) {
@@ -2771,7 +2561,7 @@ static void NFPoster(NSString *itemId, UIImageView *view) {
 
     __weak UIImageView *weakView = view;
 
-    [[[NSURLSession sharedSession]
+    [[AFSession()
         dataTaskWithRequest:request
         completionHandler:^(NSData *data, NSURLResponse *response,
                             NSError *error) {
@@ -2789,7 +2579,7 @@ static void NFPoster(NSString *itemId, UIImageView *view) {
             dispatch_async(dispatch_get_main_queue(), ^{
                 UIImageView *target = weakView;
                 if ([target.accessibilityIdentifier
-                        isEqualToString:itemId]) {
+                        isEqualToString:cacheKey]) {
                     target.image = image;
                 }
             });
@@ -3243,7 +3033,7 @@ static void NFCacheDownloadArtwork(
 
     NFHeaders(request);
 
-    [[[NSURLSession sharedSession]
+    [[AFSession()
         dataTaskWithRequest:request
         completionHandler:^(
             NSData *data,
@@ -3389,7 +3179,7 @@ NFDownloadStorageKeyForItem(NSDictionary *item) {
     }
 
 
-    return safe;
+    return NFScopeDownloadKey(safe,itemId);
 }
 
 
@@ -3694,9 +3484,9 @@ NFEnqueueOriginalDownloadForItem(
             target:self action:@selector(openDrawer)];
 
     UIBarButtonItem *servers = [[UIBarButtonItem alloc]
-        initWithTitle:@"Server"
+        initWithTitle:NFAccountName.length?NFAccountName:AFText(@"Profiles")
         style:UIBarButtonItemStylePlain
-        target:self action:@selector(openServers)];
+        target:self action:@selector(openProfiles)];
 
     UIBarButtonItem *refresh =
         self.navigationItem.rightBarButtonItem;
@@ -4272,6 +4062,7 @@ NFEnqueueOriginalDownloadForItem(
         pushViewController:next animated:YES];
 }
 
+- (void)openProfiles {[(NFAppDelegate *)[UIApplication sharedApplication].delegate showProfilesFrom:self];}
 - (void)openServers {
     NFServersController *vc = [[NFServersController alloc]
         initWithStyle:UITableViewStyleGrouped];
@@ -4402,6 +4193,7 @@ NFEnqueueOriginalDownloadForItem(
         (NFAppDelegate *)[UIApplication sharedApplication].delegate;
 
     if (path.section == 1 && path.row < servers.count) {
+        if(NFOfflineSyncRunning){NFAlert(self,AFText(@"Profiles"),AFText(@"Offline sync is running. Try again shortly."));return;}
         NFActivateServer(servers[path.row]);
 
         if (NFToken.length && NFUser.length)
@@ -4461,6 +4253,7 @@ NFEnqueueOriginalDownloadForItem(
                 return;
             }
 
+            if(NFOfflineSyncRunning){NFAlert(self,AFText(@"Profiles"),AFText(@"Offline sync is running. Try again shortly."));return;}
             NFRememberServer(url);
             NFActivateServer(url);
 
@@ -5274,6 +5067,16 @@ NFEnqueueOriginalDownloadForItem(
 - (void)nfChooseSubtitles {
     [self nfChoose:@"Subtitle"];
 }
+- (void)nfChoosePlaybackMode {
+    NFChoiceController *picker=[[NFChoiceController alloc]initWithStyle:UITableViewStyleGrouped];
+    picker.title=AFText(@"Playback mode");picker.current=@(AFPlaybackMode());
+    NSMutableArray *choices=[NSMutableArray array];
+    for(NSNumber *n in @[@1,@0,@2,@3])[choices addObject:@{@"title":AFModeTitle(n.integerValue),@"value":n}];
+    picker.entries=choices;__weak NFDetailsController *weak=self;
+    picker.picked=^(NSNumber *n){[[NSUserDefaults standardUserDefaults] setInteger:n.integerValue forKey:@"AfterFin.PlaybackMode"];[weak renderHeader];};
+    [self.navigationController pushViewController:picker animated:YES];
+}
+
 
 - (instancetype)initWithItem:(NSDictionary *)item
                        owner:(NFLibraryController *)owner {
@@ -5490,7 +5293,7 @@ NFEnqueueOriginalDownloadForItem(
             @"%@_%@", head, tail] mutableCopy];
     }
 
-    return safe;
+    return NFScopeDownloadKey(safe,itemId);
 }
 
 
@@ -5673,15 +5476,17 @@ NFEnqueueOriginalDownloadForItem(
                                   type:@"Audio"]],
             [AFText(@"Sottotitoli: ") stringByAppendingString:
                 [self nfSelectionLabel:self.nfSubtitle
-                                  type:@"Subtitle"]]
+                                  type:@"Subtitle"]],
+            [NSString stringWithFormat:@"%@: %@",AFText(@"Playback mode"),AFModeTitle(AFPlaybackMode())]
         ];
 
         SEL selectors[] = {
             @selector(nfChooseAudio),
-            @selector(nfChooseSubtitles)
+            @selector(nfChooseSubtitles),
+            @selector(nfChoosePlaybackMode)
         };
 
-        for (NSInteger i = 0; i < 2; i++) {
+        for (NSInteger i = 0; i < 3; i++) {
             UIButton *b =
                 [UIButton buttonWithType:UIButtonTypeSystem];
 
@@ -6247,7 +6052,7 @@ NFEnqueueOriginalDownloadForItem(
      * Se esiste una copia locale completa,
      * preferiscila allo streaming.
      */
-    if ((!self.nfSubtitle || self.nfSubtitle.integerValue<0 || !NFNetworkRouteAvailable()) && [self nfCanDownloadOriginal]) {
+    if ((!NFNetworkRouteAvailable() || ((AFPlaybackMode()==0||AFPlaybackMode()==2)&&NFDefaultSubtitleChoice().integerValue==-1&&(!self.nfSubtitle||self.nfSubtitle.integerValue<0))) && [self nfCanDownloadOriginal]) {
         NSString *storageKey =
             [self nfDownloadStorageKey];
 
@@ -7515,6 +7320,27 @@ NFEnqueueOriginalDownloadForItem(
 
 - (BOOL)application:(UIApplication *)application openURL:(NSURL *)url options:(NSDictionary *)options {
     (void)application;(void)options;return [url.scheme isEqual:@"afterfin"];
+}
+- (void)showProfilesFrom:(UIViewController *)host {
+    if(NFOfflineSyncRunning){NFAlert(host,AFText(@"Profiles"),AFText(@"Offline sync is running. Try again shortly."));return;}
+    if(host.presentedViewController)return;
+    UIAlertController *a=[UIAlertController alertControllerWithTitle:AFText(@"Profiles") message:NFAccountName.length?NFAccountName:NFServer preferredStyle:UIAlertControllerStyleAlert];
+    for(NSDictionary *p in NFProfiles()){
+        if(NFToken.length&&[p[@"server"] isEqual:NFServer]&&[p[@"user"] isEqual:NFUser])continue;
+        NSString *name=[p[@"name"] length]?p[@"name"]:AFText(@"Saved account");
+        NSString *label=[NSString stringWithFormat:@"%@ · %@",name,[NSURL URLWithString:p[@"server"]].host?:@""];
+        [a addAction:[UIAlertAction actionWithTitle:label style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+            (void)x;if(NFOfflineSyncRunning)return;
+            if(NFActivateProfile(p)){[NFSharedImageCache() removeAllObjects];[self showLibrary];}
+            else{NFServer=p[@"server"];NFToken=nil;NFUser=nil;NFAccountName=nil;[self showLogin];}
+        }]];
+    }
+    [a addAction:[UIAlertAction actionWithTitle:AFText(@"Add profile") style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+        (void)x;if(NFOfflineSyncRunning)return;
+        NFToken=nil;NFUser=nil;NFAccountName=nil;[NFSharedImageCache() removeAllObjects];[self showLogin];
+    }]];
+    [a addAction:[UIAlertAction actionWithTitle:AFText(@"Annulla") style:UIAlertActionStyleCancel handler:nil]];
+    [host presentViewController:a animated:YES completion:nil];
 }
 - (void)showLogin {
     NFLoginController *login =

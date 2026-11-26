@@ -10,14 +10,14 @@ def build(theos,output):
         root=Path(t);app=root/"Payload/NineFin.app";app.mkdir(parents=True)
         flags=["-target","armv7-apple-ios9.0","-isysroot",sdk,"-Os","-fobjc-arc","-fblocks","-Wno-deprecated-declarations"]
         objs=[]
-        for name in ("main.m","NFDownloadManager.m","NFDownloadsController.m","AFLocalization.m"):
+        for name in ("main.m","NFDownloadManager.m","NFDownloadsController.m","AFLocalization.m","AFTransport.m"):
             o=root/(name+".o");run(tc/"clang",*flags,"-c",ROOT/name,"-o",o);objs.append(o)
         exe=app/"NineFin"
         run(tc/"clang",*flags,"-Wl,-no_uuid",*objs,*sum((["-framework",x] for x in ["UIKit","Foundation","AVKit","AVFoundation","Security","SystemConfiguration","CoreGraphics","QuartzCore","CoreFoundation","CoreMedia","MediaPlayer"]),[]),"-lobjc","-o",exe)
         run(tc/"ldid","-S"+str(ROOT/"NineFin.entitlements"),exe)
         for p in (ROOT/"Resources").iterdir():
             if p.is_file():shutil.copyfile(p,app/p.name)
-            elif p.is_dir() and p.name.endswith(".lproj"):shutil.copytree(p,app/p.name)
+            elif p.is_dir() and (p.name.endswith(".lproj") or p.name=="certificates"):shutil.copytree(p,app/p.name)
         info=plistlib.loads((app/"Info.plist").read_bytes());assert info["CFBundleIdentifier"]=="com.godsquantum.afterfin"
         b=exe.read_bytes();magic,cpu,sub,kind,count,size,_=struct.unpack_from("<7I",b);assert (magic,cpu,sub&255,kind)==(0xfeedface,12,9,2)
         off=28;minimum=None;signed=False
@@ -42,4 +42,4 @@ def build(theos,output):
             if tmp.exists():tmp.unlink()
         print("ARMv7 iOS9 signed PASS",output.name,output.stat().st_size,"SHA256",hashlib.sha256(output.read_bytes()).hexdigest(),"EXE",hashlib.sha256(b).hexdigest())
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--theos",type=Path,default=Path.home()/".local/share/theos");p.add_argument("--output",type=Path,default=ROOT/"packages/AfterFin_1.0.2_iphoneos-arm.ipa");a=p.parse_args();build(a.theos,a.output)
+    p=argparse.ArgumentParser();p.add_argument("--theos",type=Path,default=Path.home()/".local/share/theos");p.add_argument("--output",type=Path,default=ROOT/"packages/AfterFin_1.1.0_iphoneos-arm.ipa");a=p.parse_args();build(a.theos,a.output)
