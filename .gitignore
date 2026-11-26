@@ -22,3 +22,9 @@ backup*/
 
 # Platform metadata
 .DS_Store
+
+# Local operational handoff, never part of the public fork
+AGENTS.md
+CLAUDE.md
+HANDOFF_CURRENT.md
+.localize-original.py

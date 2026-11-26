@@ -3,10 +3,10 @@
 <plist version="1.0">
 <dict>
 	<key>application-identifier</key>
-	<string>dev.luke.ninefin</string>
+	<string>com.godsquantum.afterfin</string>
 	<key>keychain-access-groups</key>
 	<array>
-		<string>dev.luke.ninefin</string>
+		<string>com.godsquantum.afterfin</string>
 	</array>
 </dict>
 </plist>

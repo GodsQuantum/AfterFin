@@ -1,8 +1,8 @@
-Package: dev.luke.ninefin
-Name: NineFin
-Version: 0.7.5
+Package: com.godsquantum.afterfin
+Name: AfterFin
+Version: 1.0.0
 Architecture: iphoneos-arm
 Maintainer: Luke
 Author: Luke
 Section: Applications
-Description: Native iOS 9 application - NineFin
+Description: AfterFin — native Jellyfin client for legacy iOS; fork of NineFin

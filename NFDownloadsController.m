@@ -1,3 +1,4 @@
+#import "AFLocalization.h"
 #import "NFDownloadsController.h"
 #import "NFDownloadManager.h"
 #import <AVFoundation/AVFoundation.h>
@@ -511,7 +512,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 - (void)viewDidLoad {
     [super viewDidLoad];
 
-    self.title = @"Scaricati";
+    self.title = AFText(@"Scaricati");
 
     /*
      * Il restore della sessione background è asincrono: senza
@@ -531,7 +532,7 @@ static const NSUInteger NFMaxQueueCards = 5;
     if (self.openOnlineHandler) {
         self.navigationItem.leftBarButtonItem =
             [[UIBarButtonItem alloc]
-                initWithTitle:@"Vai online e sincronizza"
+                initWithTitle:AFText(@"Vai online e sincronizza")
                 style:UIBarButtonItemStylePlain
                 target:self
                 action:@selector(openOnlinePressed)];
@@ -547,7 +548,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
     self.navigationItem.rightBarButtonItem =
         [[UIBarButtonItem alloc]
-            initWithTitle:@"Elimina"
+            initWithTitle:AFText(@"Elimina")
             style:UIBarButtonItemStylePlain
             target:self
             action:@selector(deleteMenuPressed)];
@@ -578,9 +579,9 @@ static const NSUInteger NFMaxQueueCards = 5;
         UIAlertController *alert =
             [UIAlertController
                 alertControllerWithTitle:
-                    @"Ancora offline"
+                    AFText(@"Ancora offline")
                 message:
-                    @"La rete non è ancora disponibile."
+                    AFText(@"La rete non è ancora disponibile.")
                 preferredStyle:
                     UIAlertControllerStyleAlert];
 
@@ -601,7 +602,7 @@ static const NSUInteger NFMaxQueueCards = 5;
     UIBarButtonItem *button =
         self.navigationItem.leftBarButtonItem;
 
-    button.title = @"Sincronizzo…";
+    button.title = AFText(@"Sincronizzo…");
     button.enabled = NO;
 
 
@@ -616,7 +617,7 @@ static const NSUInteger NFMaxQueueCards = 5;
          * non navighiamo via dalla schermata.
          */
         button.title =
-            @"Vai online e sincronizza";
+            AFText(@"Vai online e sincronizza");
 
         button.enabled = YES;
 
@@ -657,7 +658,7 @@ static const NSUInteger NFMaxQueueCards = 5;
                 vc.onlineMode = YES;
 
                 barButton.title =
-                    @"Home";
+                    AFText(@"Home");
 
                 barButton.enabled = YES;
 
@@ -670,22 +671,22 @@ static const NSUInteger NFMaxQueueCards = 5;
              * lasciamo disponibile il retry.
              */
             barButton.title =
-                @"Vai online e sincronizza";
+                AFText(@"Vai online e sincronizza");
 
             barButton.enabled = YES;
 
 
             NSString *message =
                 [NSString stringWithFormat:
-                    @"Sincronizzati: %ld\n"
-                     @"Ancora da sincronizzare: %ld",
+                    AFText(@"Sincronizzati: %ld\n"
+                     @"Ancora da sincronizzare: %ld"),
                     (long)synced,
                     (long)pending];
 
             UIAlertController *alert =
                 [UIAlertController
                     alertControllerWithTitle:
-                        @"Sincronizzazione incompleta"
+                        AFText(@"Sincronizzazione incompleta")
                     message:message
                     preferredStyle:
                         UIAlertControllerStyleAlert];
@@ -919,7 +920,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
             UILabel *label = self.headerStatusLabels[i];
             label.text = [NSString stringWithFormat:
-                @"Download in corso · %ld%%",
+                AFText(@"Download in corso · %ld%%"),
                 (long)(f * 100.0)];
 
             UIView *fill = self.headerFills[i];
@@ -979,9 +980,9 @@ static const NSUInteger NFMaxQueueCards = 5;
     heading.text =
         downloads.count > 1
             ? [NSString stringWithFormat:
-                @"CODA DOWNLOAD · %lu",
+                AFText(@"CODA DOWNLOAD · %lu"),
                 (unsigned long)downloads.count]
-            : @"CODA DOWNLOAD";
+            : AFText(@"CODA DOWNLOAD");
 
     heading.textColor =
         [UIColor colorWithRed:0.63
@@ -1109,13 +1110,13 @@ static const NSUInteger NFMaxQueueCards = 5;
         if (queued) {
 
             status.text =
-                @"In attesa";
+                AFText(@"In attesa");
 
         } else {
 
             status.text =
                 [NSString stringWithFormat:
-                    @"Download in corso · %ld%%",
+                    AFText(@"Download in corso · %ld%%"),
                     (long)percent];
         }
 
@@ -1144,7 +1145,7 @@ static const NSUInteger NFMaxQueueCards = 5;
         cancel.tag =
             i;
 
-        [cancel setTitle:@"Annulla"
+        [cancel setTitle:AFText(@"Annulla")
             forState:
                 UIControlStateNormal];
 
@@ -1237,7 +1238,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
         more.text =
             [NSString stringWithFormat:
-                @"e altri %lu in attesa",
+                AFText(@"e altri %lu in attesa"),
                 (unsigned long)hidden];
 
         more.textColor =
@@ -1291,23 +1292,23 @@ static const NSUInteger NFMaxQueueCards = 5;
     if (![title isKindOfClass:
             [NSString class]] ||
         !title.length) {
-        title = @"questo download";
+        title = AFText(@"questo download");
     }
 
     UIAlertController *confirm =
         [UIAlertController
             alertControllerWithTitle:
-                @"Annulla download"
+                AFText(@"Annulla download")
             message:
                 [NSString stringWithFormat:
-                    @"Vuoi interrompere %@?",
+                    AFText(@"Vuoi interrompere %@?"),
                     title]
             preferredStyle:
                 UIAlertControllerStyleAlert];
 
     [confirm addAction:
         [UIAlertAction
-            actionWithTitle:@"Continua"
+            actionWithTitle:AFText(@"Continua")
             style:UIAlertActionStyleCancel
             handler:nil]];
 
@@ -1316,7 +1317,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
     [confirm addAction:
         [UIAlertAction
-            actionWithTitle:@"Annulla download"
+            actionWithTitle:AFText(@"Annulla download")
             style:UIAlertActionStyleDestructive
             handler:^(UIAlertAction *action) {
 
@@ -1467,7 +1468,7 @@ static const NSUInteger NFMaxQueueCards = 5;
     UIAlertController *sheet =
         [UIAlertController
             alertControllerWithTitle:
-                @"Elimina download"
+                AFText(@"Elimina download")
             message:nil
             preferredStyle:
                 UIAlertControllerStyleActionSheet];
@@ -1478,7 +1479,7 @@ static const NSUInteger NFMaxQueueCards = 5;
     if (watched.count) {
         NSString *title =
             [NSString stringWithFormat:
-                @"Elimina solo visti (%lu)",
+                AFText(@"Elimina solo visti (%lu)"),
                 (unsigned long)watched.count];
 
         [sheet addAction:
@@ -1492,7 +1493,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
     NSString *allTitle =
         [NSString stringWithFormat:
-            @"Elimina tutto (%lu)",
+            AFText(@"Elimina tutto (%lu)"),
             (unsigned long)self.files.count];
 
     [sheet addAction:
@@ -1506,7 +1507,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
     [sheet addAction:
         [UIAlertAction
-            actionWithTitle:@"Annulla"
+            actionWithTitle:AFText(@"Annulla")
             style:UIAlertActionStyleCancel
             handler:nil]];
 
@@ -1715,7 +1716,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
     if ([type isEqualToString:@"Movie"]) {
 
-        kind = @"Film";
+        kind = AFText(@"Film");
 
     } else if ([type isEqualToString:@"Episode"]) {
 
@@ -1748,7 +1749,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
         } else {
 
-            kind = @"Episodio";
+            kind = AFText(@"Episodio");
         }
     }
 
@@ -1812,7 +1813,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
         watchText =
             [NSString stringWithFormat:
-                @"✓ Visto · %@ / %@",
+                AFText(@"✓ Visto · %@ / %@"),
                 NFOfflineTime(duration),
                 NFOfflineTime(duration)];
 
@@ -1821,7 +1822,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
         watchText =
             [NSString stringWithFormat:
-                @"Visto %@ / %@",
+                AFText(@"Visto %@ / %@"),
                 NFOfflineTime(position),
                 NFOfflineTime(duration)];
 
@@ -1829,13 +1830,13 @@ static const NSUInteger NFMaxQueueCards = 5;
 
         watchText =
             [NSString stringWithFormat:
-                @"Non iniziato · %@",
+                AFText(@"Non iniziato · %@"),
                 NFOfflineTime(duration)];
 
     } else {
 
         watchText =
-            @"Non iniziato";
+            AFText(@"Non iniziato");
     }
 
     UILabel *watchLabel =
@@ -1995,14 +1996,14 @@ static const NSUInteger NFMaxQueueCards = 5;
     UIAlertController *confirm =
         [UIAlertController
             alertControllerWithTitle:
-                @"Elimina download"
+                AFText(@"Elimina download")
             message:title
             preferredStyle:
                 UIAlertControllerStyleAlert];
 
     [confirm addAction:
         [UIAlertAction
-            actionWithTitle:@"Annulla"
+            actionWithTitle:AFText(@"Annulla")
             style:UIAlertActionStyleCancel
             handler:nil]];
 
@@ -2011,7 +2012,7 @@ static const NSUInteger NFMaxQueueCards = 5;
 
     [confirm addAction:
         [UIAlertAction
-            actionWithTitle:@"Elimina"
+            actionWithTitle:AFText(@"Elimina")
             style:UIAlertActionStyleDestructive
             handler:^(UIAlertAction *action) {
                 [weakSelf removeLocalDownloadURL:url];
