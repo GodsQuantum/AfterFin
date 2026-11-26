@@ -6,9 +6,13 @@ AfterFin is an independent MIT-licensed fork of [NineFin](https://github.com/Luk
 
 ## Download
 
-[Download AfterFin 1.0.0 (IPA)](https://github.com/GodsQuantum/AfterFin/releases/download/v1.0.0/AfterFin_1.0.0_iphoneos-arm.ipa) · [Releases](https://github.com/GodsQuantum/AfterFin/releases)
+[Download AfterFin 1.0.1 (IPA)](https://github.com/GodsQuantum/AfterFin/releases/download/v1.0.1/AfterFin_1.0.1_iphoneos-arm.ipa) · [Releases](https://github.com/GodsQuantum/AfterFin/releases)
 
 Install on a compatible jailbroken iOS 9 device with AppSync Unified and a trusted IPA installer. Connect using your Jellyfin server URL and your own account. Prefer HTTPS. AfterFin has its own bundle ID, Keychain service and background transfer identifier; it can coexist with NineFin. Existing NineFin credentials are not imported.
+
+## 1.0.1 — visual identity
+
+The original high-definition AfterFin artwork now drives all native app icons and launch resources. The bundle identifier, playback executable and account handling are unchanged. The iPad 2 upgrade and all 14 icon resources were verified.
 
 ## Features
 

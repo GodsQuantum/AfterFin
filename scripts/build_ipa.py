@@ -42,4 +42,4 @@ def build(theos,output):
             if tmp.exists():tmp.unlink()
         print("ARMv7 iOS9 signed PASS",output.name,output.stat().st_size,"SHA256",hashlib.sha256(output.read_bytes()).hexdigest(),"EXE",hashlib.sha256(b).hexdigest())
 if __name__=="__main__":
-    p=argparse.ArgumentParser();p.add_argument("--theos",type=Path,default=Path.home()/".local/share/theos");p.add_argument("--output",type=Path,default=ROOT/"packages/AfterFin_1.0.0_iphoneos-arm.ipa");a=p.parse_args();build(a.theos,a.output)
+    p=argparse.ArgumentParser();p.add_argument("--theos",type=Path,default=Path.home()/".local/share/theos");p.add_argument("--output",type=Path,default=ROOT/"packages/AfterFin_1.0.1_iphoneos-arm.ipa");a=p.parse_args();build(a.theos,a.output)

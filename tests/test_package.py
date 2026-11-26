@@ -15,11 +15,13 @@ class TestAfterFin(unittest.TestCase):
           k="".join(json.loads('"'+x+'"') for x in re.findall(r'"((?:[^"\\]|\\.)*)"',m.group(1)));self.assertIn(k,data,(lang,p.name))
     self.assertGreaterEqual(len(langs["en"]),170)
  def test_ipa(self):
-    with zipfile.ZipFile(ROOT/"packages/AfterFin_1.0.0_iphoneos-arm.ipa") as z:
+    with zipfile.ZipFile(ROOT/"packages/AfterFin_1.0.1_iphoneos-arm.ipa") as z:
       self.assertIsNone(z.testzip());p="Payload/NineFin.app/"
       d=plistlib.loads(z.read(p+"Info.plist"))
       self.assertEqual(d["CFBundleIdentifier"],"com.godsquantum.afterfin");self.assertEqual(d["MinimumOSVersion"],"9.0")
       for l in ["en","fr","zh-Hans","it"]:self.assertIn(p+l+".lproj/Localizable.strings",z.namelist())
+      for icon in sorted((ROOT/"Resources").glob("Icon*.png")):
+        data=z.read(p+icon.name);self.assertEqual(data,icon.read_bytes());self.assertEqual(data[25],2)
       b=z.read(p+"NineFin");self.assertEqual(struct.unpack_from("<4I",b),(0xfeedface,12,9,2))
       _,_,_,_,count,length,_=struct.unpack_from("<7I",b);off=28;minimum=None;signature=False
       for _ in range(count):
