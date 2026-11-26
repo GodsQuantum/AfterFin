@@ -4,6 +4,8 @@
 
 AfterFin is an independent MIT-licensed fork of [NineFin](https://github.com/LukeLeFox/NineFin) 0.7.5 by LukeLeFox. It keeps the native UIKit/AVPlayer architecture, no browser or server bridge. It is intended for older iPads and iPhones, including iPad 2. It is not an official Jellyfin client.
 
+**Bring your Jellyfin library back to your classic iPad or iPhone.**
+
 ## Download
 
 [Download AfterFin 1.1.0 (IPA)](https://github.com/GodsQuantum/AfterFin/releases/download/v1.1.0/AfterFin_1.1.0_iphoneos-arm.ipa) · [Releases](https://github.com/GodsQuantum/AfterFin/releases)
@@ -36,12 +38,12 @@ The icon is derived from the official Jellyfin purple-to-blue triangular silhoue
 - iOS 9.0+, ARMv7; built using the Theos toolchain and iOS 9.2 SDK.
 - Native IPA build, installation and executable integrity verified on an iPad 2 running iOS 9.3.5.
 - 6 automated checks: localization coverage, IPA identity/architecture/signature/anchor hashes, playback source contract, profile isolation contract, TLS contract and read-only Jellyfin server discovery (12.4.0).
-- 1.1.0 installed and launched on iPad 2; existing saved profile migration verified. Native compiled API transport returned HTTP 200 for the Jellyfin public-info endpoint; wrong-host TLS certificate rejected. End-to-end AVPlayer streaming and switching between two real accounts still need device interaction.
-- Authenticated playback, actual subtitle burn-in, hardware visual output, download regressions and visual UI checks are **not yet certified**. If playback is problematic, try 2.5 or 4 Mbps and choose the subtitle track in the details screen before playing. No promise of bug-free playback across all media or servers.
+- 1.1.0 installed and launched on iPad 2; existing saved profile migration verified. Native compiled API transport returned HTTP 200 for the Jellyfin public-info endpoint; wrong-host TLS certificate rejected. The owner subsequently confirmed successful use of this release. Detailed playback-mode and two-account switching qualification still require device interaction.
+- The owner’s playback feedback is positive, but the complete matrix of media formats, subtitle burn-in, downloads and visual UI checks is **not yet certified**. If playback is problematic, try 2.5 or 4 Mbps and choose the subtitle track in the details screen before playing. No promise of bug-free playback across all media or servers.
 
 ## Screenshots
 
-New AfterFin device captures will be added after the visual verification pass. The inherited NineFin reference screenshots in [upstream documentation](https://github.com/LukeLeFox/NineFin/tree/v0.7.5/docs/screenshots) show the original app, not this fork.
+No validated device capture of AfterFin 1.1.0 is currently available. Public captures must use a demonstration server and synthetic content. The inherited NineFin reference screenshots in [upstream documentation](https://github.com/LukeLeFox/NineFin/tree/v0.7.5/docs/screenshots) show the original app, not this fork.
 
 ## Build and test
 
